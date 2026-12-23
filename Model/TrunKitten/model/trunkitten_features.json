@@ -6,40 +6,40 @@
   "lofo_table": "/Users/jschmidt3/NMDpredictionmodel/Model/TrunCat/results/lofo_stability/lofo_feature_stability_table.csv",
   "features_in_order": [
     "last.EJC",
-    "relativePTClocation",
     "half_life_PC1",
+    "relativePTClocation",
     "cdsseqs_AU_content",
-    "mut.exon",
+    "AmountExonsAfter",
     "cdsseqs_UC_content",
-    "phastcons_new3utr_first200_median",
-    "MedianExpression_log2"
+    "phylop_new3utr_first200_median",
+    "isoform_count"
   ],
   "categorical_features": [
     "last.EJC"
   ],
   "numerical_features": [
-    "relativePTClocation",
     "half_life_PC1",
+    "relativePTClocation",
     "cdsseqs_AU_content",
-    "mut.exon",
+    "AmountExonsAfter",
     "cdsseqs_UC_content",
-    "phastcons_new3utr_first200_median",
-    "MedianExpression_log2"
+    "phylop_new3utr_first200_median",
+    "isoform_count"
   ],
   "shap_ranking_source": "/Users/jschmidt3/NMDpredictionmodel/Model/TrunKitten/inputs/shap_feature_importance_rankings.csv",
   "mean_abs_shap": {
-    "last.EJC": 0.514741811731661,
-    "relativePTClocation": 0.1931040375186464,
-    "half_life_PC1": 0.1600382693378716,
-    "cdsseqs_AU_content": 0.1529283821502623,
-    "mut.exon": 0.0727785809779804,
-    "cdsseqs_UC_content": 0.0604854218010186,
-    "phastcons_new3utr_first200_median": 0.0570517463918674,
-    "AmountExonsAfter": 0.0522517135299942
+    "last.EJC": 0.3423081459094204,
+    "half_life_PC1": 0.2455932810535935,
+    "relativePTClocation": 0.22612911498604,
+    "cdsseqs_AU_content": 0.1350899316683048,
+    "AmountExonsAfter": 0.1312107863294893,
+    "cdsseqs_UC_content": 0.1000638848834712,
+    "phylop_new3utr_first200_median": 0.0754978851989249,
+    "isoform_count": 0.0629284712963758
   },
-  "youden_threshold": 0.4313564920894303,
-  "training_samples": 5749,
-  "escape_rate": 0.45538354496434164,
+  "youden_threshold": 0.576317605416185,
+  "training_samples": 6042,
+  "escape_rate": 0.585567692816948,
   "random_seed": 42,
   "catboost_params": {
     "iterations": 320,

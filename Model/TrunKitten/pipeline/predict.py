@@ -27,17 +27,16 @@ training_medians.json is a flat {column: median} mapping, shared with
 TrunCat's own predict notebooks — e.g.:
 {
   "CADD_phred": 37.0,
-  "MedianExpression_log2": 3.83112733120502,
-  "half_life_PC1": 1.130304981974255,
+  "half_life_PC1": 0.7728,
   "readthrough_score_hek293t": 67.86
 }
 Only columns present in the model's feature set are applied; for
-TrunKitten those are half_life_PC1 and MedianExpression_log2.
+TrunKitten that is half_life_PC1 alone.
 
 Zero-fill columns (regions structurally absent) aren't medians and aren't in
 that file — they're listed separately below as ZERO_FILL_COLUMNS. None of
 TrunKitten's 8 features is zero-filled in training (notebook 02), so the list
-is empty; a NaN phastcons_new3utr_first200_median is left to CatBoost's native
+is empty; a NaN phylop_new3utr_first200_median is left to CatBoost's native
 NaN handling, as TrunCat's own predict.py does.
 """
 from __future__ import annotations
@@ -52,8 +51,9 @@ import pandas as pd
 from catboost import Pool
 
 # Mirrors the structural zero-fill list in notebook 02 restricted to TrunKitten's
-# features. phylop_ptc_to_ejc_median (which was zero-filled) is no longer a feature, and
-# phastcons_new3utr_first200_median is NOT zero-filled in training.
+# features. Verified against notebook 02's utr_zero_fill list: that list is only
+# 3'UTR/5'UTR content and length columns, so none of the current 8 appears in it.
+# AmountExonsAfter and isoform_count are likewise not median-imputed in training.
 ZERO_FILL_COLUMNS: list[str] = []
 
 

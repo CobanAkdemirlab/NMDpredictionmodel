@@ -80,21 +80,23 @@ def amount_exons_after(tx: TranscriptRecord, ptc_exon_rank: int) -> int:
 def last_ejc_category(tx: TranscriptRecord, loc: PTCLocation) -> str:
     """Return one of {'last.exon', 'penultimate.last50bp', 'upstream'}.
 
-    Matches Iman's `Variant_annotation.R` `penultimate.exon` rule exactly:
+        Matches Annotation/03_PTC_annotation.R (get_penultimate_last50) exactly:
 
-        if (coding_pos >= fifty_pos &&
+        fifty_position <- penultimate_end - 49        # NB: -49, not -50
+        if (coding_pos >= fifty_position &&
             coding_pos <= penultimate_end &&
             penultimate_length >= 50) {
           return("penultimate.last50bp")
         }
 
-    where `fifty_pos = penultimate_end - 50`. In Python equivalents:
-      - PTC must be in the penultimate coding exon (coding rank == n_coding - 1)
-      - distance from PTC to 3' end of penultimate's CDS portion must be ≤ 50
-      - the CDS portion of the penultimate coding exon must itself be ≥ 50 bp
-        (otherwise the variant is 'upstream', even if numerically close to the
-        3' end — this guards against tiny penultimate exons where the whole
-        exon is effectively "the last 50 bp region")
+    The window [penultimate_end - 49, penultimate_end] is 50 positions counted
+    inclusively, so the distance from the PTC to the 3' end of the penultimate
+    exon's CDS portion must be <= 49. An earlier version of this docstring
+    recorded the bound as -50 and the code matched it, giving a 51-position
+    window; that misclassified variants sitting exactly at 50 (45 'upstream'
+    variants in TOPMed_merged.csv are at that boundary). Validated against
+    TOPMed_merged.csv — do not relax without re-running
+    scripts/validate_against_training.py.
     """
     coding_flags = tx.coding_exon_flags()
     n_coding = sum(coding_flags)
@@ -114,7 +116,7 @@ def last_ejc_category(tx: TranscriptRecord, loc: PTCLocation) -> str:
         if ptc_pos is None:
             return "upstream"
         d = _distance_ptc_to_coding_exon_3p(tx, ptc_pos, loc)
-        if d is None or d > 50:
+        if d is None or d > 49:
             return "upstream"
         # Length guard: the CDS portion of the penultimate coding exon
         # must itself be ≥ 50 bp, matching Iman's `penultimate_length >= 50`.

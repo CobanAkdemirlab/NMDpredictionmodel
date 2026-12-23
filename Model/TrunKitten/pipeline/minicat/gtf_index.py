@@ -195,5 +195,36 @@ def lookup_transcript(
         return tx_index[txname], False
     stripped = strip_version(txname) if strip_versions else txname
     if stripped and stripped in tx_index:
-        return tx_index[stripped], (stripped != txname)
+        rec = tx_index[stripped]
+        return rec, (rec.transcript_id_raw != txname)
     return None, False
+
+
+def build_gene_isoform_counts(gtf_path: Path) -> Dict[str, int]:
+    """{version-stripped gene_id: number of distinct transcripts}.
+
+    Matches Features/13_isoform_count_features.py: every `transcript` record in
+    the GTF counts, regardless of biotype.
+
+    Deliberately a separate pass over the GTF. build_transcript_index() may be
+    filtered by wanted_tx_ids_stripped, so counting genes from that index would
+    undercount — usually to 1 — without raising anything.
+    """
+    log.info(f"Counting isoforms per gene: {gtf_path}")
+    per_gene: Dict[str, set] = {}
+    with _open_gtf(gtf_path) as fh:
+        for line in fh:
+            if line.startswith("#"):
+                continue
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) < 9 or parts[2] != "transcript":
+                continue
+            a = _parse_attrs(parts[8])
+            gene = strip_version(a.get("gene_id", "")) or ""
+            tx = strip_version(a.get("transcript_id"))
+            if not gene or tx is None:
+                continue
+            per_gene.setdefault(gene, set()).add(tx)
+    counts = {g: len(s) for g, s in per_gene.items()}
+    log.info(f"  genes: {len(counts):,}  transcripts: {sum(counts.values()):,}")
+    return counts

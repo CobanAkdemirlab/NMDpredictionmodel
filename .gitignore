@@ -103,3 +103,4 @@ TOPMed_*.csv
 topmed_*.tsv
 *cv_predictions*.csv
 *oof_predictions*.csv
+*_predictions_with_annotations.csv
