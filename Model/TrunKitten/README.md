@@ -17,8 +17,12 @@ pipeline is impractical.
 
 ## The 8 features
 
-`last.EJC`, `relativePTClocation`, `half_life_PC1`, `cdsseqs_AU_content`, `mut.exon`,
-`cdsseqs_UC_content`, `phastcons_new3utr_first200_median`, `MedianExpression_log2`.
+`last.EJC`, `half_life_PC1`, `relativePTClocation`, `cdsseqs_AU_content`,
+`AmountExonsAfter`, `cdsseqs_UC_content`, `phylop_new3utr_first200_median`,
+`isoform_count`.
+
+This is the model's column order (`trunkitten_features.json["features_in_order"]`);
+CatBoost is order-sensitive, so `predict.py` reindexes to it before scoring.
 
 **How they were chosen.** The candidates are TrunCat's top 10 features by mean |SHAP|.
 A candidate is kept only if it also appears in the top 10 of all five
@@ -48,8 +52,9 @@ python predict.py \
     --training-medians ../../TrunCat/predict/training_medians.json
 ```
 
-Besides a GTF, genome FASTA, a phastCons BigWig and the mRNA half-life table, the
-annotation step needs the GTEx v8 median-TPM table for `MedianExpression_log2`.
+The annotation step needs a GTF, genome FASTA, a phyloP BigWig and the mRNA
+half-life table. `isoform_count` is counted from the GTF itself, so it needs no
+additional input file, and the GTEx median-TPM table is no longer used at all.
 See [`pipeline/README.md`](pipeline/README.md) for inputs, the optional
 training-medians imputation, and validation against the training features.
 

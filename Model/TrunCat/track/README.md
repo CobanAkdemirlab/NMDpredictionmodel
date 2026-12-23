@@ -1,8 +1,9 @@
 # TrunCat UCSC track hub
 
 A UCSC Genome Browser track (hg38) of TrunCat NMD-escape predictions for the
-scored variants in gnomAD, ClinVar and GREGoR. It covers scored variants only,
-not the whole genome.
+scored variants in gnomAD, ClinVar, GREGoR and TOPMed. It covers scored variants
+only, not the whole genome. TOPMed features carry out-of-fold predictions, since
+those variants trained the model.
 
 **Load the track in the UCSC Genome Browser:**
 [TrunCat NMD predictions (hg38)](https://genome.ucsc.edu/cgi-bin/hgTracks?hubUrl=https://raw.githubusercontent.com/CobanAkdemirLab/NMDpredictionmodel/main/Model/TrunCat/track/hub.txt&db=hg38)
@@ -28,8 +29,11 @@ https://raw.githubusercontent.com/CobanAkdemirLab/NMDpredictionmodel/main/Model/
 Each feature is one scored variant. Fields include the variant ID
 (`chrom_pos_ref_alt`), Ensembl gene ID and gene symbol, transcript(s), the
 escape probability (0-1), a predicted class (`NMD` or `escape`), the decision
-threshold used, and the source cohort. Feature shading is the escape
-probability x 1000. The complete field list is in `truncat_predictions.as`.
+threshold used, the source cohort (`gnomAD`, `ClinVar`, `GREGoR` or
+`TOPMed_OOF`), and `inTopmedTraining`, which flags variants that are in the
+TOPMed training set — their cohort scores are in-sample and should not be read
+as held-out performance. Feature shading is the escape probability x 1000. The
+complete field list is in `truncat_predictions.as`.
 
 A variant that appears in more than one cohort has one feature per cohort.
 

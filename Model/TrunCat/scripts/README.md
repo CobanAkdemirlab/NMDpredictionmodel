@@ -2,8 +2,7 @@
 
 Python script equivalents of the three notebooks. Same inputs, same outputs,
 same config. Use when you want command-line execution instead of Jupyter, or
-when another notebook (for example `Run_NMDpredictionmodel_pipeline.ipynb`)
-calls the pipeline.
+when another notebook calls the pipeline.
 
 ## Requirements
 

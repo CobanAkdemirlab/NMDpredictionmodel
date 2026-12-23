@@ -6,19 +6,31 @@ wherever you keep it). The large files are git-ignored.
 
 | File (default name) | Source | In repo? |
 | --- | --- | --- |
-| `annotation.gtf.gz` | GENCODE **v26** (hg38) comprehensive/primary-assembly annotation, <https://www.gencodegenes.org/human/release_26.html>. Use v26: it matches TrunCat training and the GTEx v8 gene IDs. | no |
+| `annotation.gtf.gz` | GENCODE **v26** (hg38) comprehensive/primary-assembly annotation, <https://www.gencodegenes.org/human/release_26.html>. Use v26: it is the annotation TrunCat's training features were built on, and `isoform_count` is counted directly out of this file, so a different release silently changes that feature. | no |
 | `genome.fa` (+ `.fai`) | hg38 primary assembly FASTA, indexed with `samtools faidx genome.fa` | no |
-| `phastcons.bw` | UCSC hg38 phastCons 100-way vertebrate bigWig (`hg38.phastCons100way.bw`), <https://hgdownload.soe.ucsc.edu/goldenPath/hg38/phastCons100way/> | no |
+| `phylop.bw` | UCSC hg38 phyloP 100-way vertebrate bigWig (`hg38.phyloP100way.bw`), <https://hgdownload.soe.ucsc.edu/goldenPath/hg38/phyloP100way/> | no |
 | `half_life_pc1.xlsx` | mRNA half-life PC1 from Agarwal & Kelley (2022), *Genome Biol* 23:245 (supplementary file `13059_2022_2811_MOESM3_ESM.xlsx`). The committed copy already has the columns named in the config (`Ensembl Gene Id`, `Gene name`, `half_life_PC1`). | yes |
-| `gtex_gene_median_tpm.gct.gz` | GTEx Analysis V8, RNA-Seq, "Median gene-level TPM by tissue": `GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz`, from <https://www.gtexportal.org/home/downloads/adult-gtex/bulk_tissue_expression>. Save it under the name in the config, or change `paths.gtex`. Used for `MedianExpression_log2`. | no |
 | `shap_feature_importance_rankings.csv` | Snapshot of TrunCat's SHAP rankings that defined the candidate set | yes |
 | `variants.example.tsv` | Example input: `variant_id, contig, position, refAllele, altAllele, gene, txnames` | yes |
 
-phyloP is no longer used.
+**Changed in v0.3.0 (TOPMed Freeze 10 retrain):** phastCons was replaced by phyloP on the
+3'UTR window, and the GTEx median-TPM table is no longer needed at all — `MedianExpression_log2`
+left the feature set and `expression.py` was deleted. Its replacement, `isoform_count`, is
+counted from the GTF, so it needs no additional input file. If you are coming from an older
+checkout, `config.yaml` now takes `phylop:` in place of `phastcons:` and no longer takes
+`gtex:` or `expression_symbol_fallback`.
 
-Quick check of the GTEx file (a two-line `#1.2` header, then `Name`, `Description`
-and one column per tissue):
+Quick check that the phyloP bigWig is readable and uses the chromosome naming the pipeline
+expects:
 
 ```bash
-zcat gtex_gene_median_tpm.gct.gz | head -3 | cut -c1-120      # run inside Model/TrunKitten/inputs/
+# run inside Model/TrunKitten/inputs/
+python -c "import pyBigWig; bw=pyBigWig.open('phylop.bw'); print(list(bw.chroms().items())[:3]); print(bw.values('chr1', 1000000, 1000005))"
 ```
+
+Chromosome naming is worth checking explicitly. `conservation.py` auto-detects `chr1` vs `1`
+by probing `bw.chroms()`, but a mismatch that slips past that gives every variant an all-NaN
+conservation window rather than raising — so the symptom is a silently missing feature, not an
+error. Note also that phyloP is **signed** (positive = conserved, negative = accelerated),
+unlike phastCons probabilities in [0, 1]: values from this track are not numerically comparable
+to the pre-v0.3.0 `phastcons_new3utr_first200_median` feature.

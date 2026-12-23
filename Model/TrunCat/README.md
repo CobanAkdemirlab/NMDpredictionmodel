@@ -60,9 +60,9 @@ and [`scripts/README.md`](scripts/README.md) for the script interface.
 
 Mean |SHAP| rankings are in `results/feature_importances_cv_averaged.csv`.
 Eight features are in the global top 10 *and* in every leave-one-fold-out top 10
-(`results/lofo_stability/`): `last.EJC`, `relativePTClocation`, `half_life_PC1`,
-`cdsseqs_AU_content`, `mut.exon`, `cdsseqs_UC_content`,
-`phastcons_new3utr_first200_median`, `MedianExpression_log2`. These define
+(`results/lofo_stability/`): `last.EJC`, `half_life_PC1`, `relativePTClocation`,
+`cdsseqs_AU_content`, `AmountExonsAfter`, `cdsseqs_UC_content`,
+`phylop_new3utr_first200_median`, `isoform_count`. These define
 TrunKitten.
 
 ## Analysis notebooks
