@@ -5,7 +5,6 @@ Run with: pytest -v tests/test_feature_contract.py
 Covers:
   * REQUIRED_FEATURES matches the trained model's trunkitten_features.json (same names, same order)
   * AU / UC content (incl. minus strand and N handling)
-  * GTEx MedianExpression_log2 (median across tissues, log2(x+1), versions, symbol fallback)
   * FeatureAnnotator output has exactly the 8 features and no retired ones
   * predict.py imputation (median-impute expression/half-life, no zero-fill)
 """
@@ -21,13 +20,13 @@ import pandas as pd
 import pytest
 
 from minicat import REQUIRED_FEATURES
-from minicat.expression import GTExExpressionTable
 from minicat.features import FeatureAnnotator
 from minicat.gtf_index import TranscriptRecord
 from minicat.sequence import _au_content, _uc_content, compute_cds_composition
 
 TRUNKITTEN_DIR = Path(__file__).resolve().parents[2]
-RETIRED = {"phylop_ptc_to_ejc_median", "AmountExonsAfter", "cdsseq_AUcontentlast200"}
+RETIRED = {"phylop_ptc_to_ejc_median", "cdsseq_AUcontentlast200",
+           "mut.exon", "MedianExpression_log2", "phastcons_new3utr_first200_median"}
 
 
 # ---------------------------------------------------------------------------
@@ -121,77 +120,11 @@ def test_compute_cds_composition_matches_hand_computation(tmp_path, strand):
     assert set(comp) == {"cdsseqs_AU_content", "cdsseqs_UC_content", "cds_length"}
 
 
-# ---------------------------------------------------------------------------
-# GTEx MedianExpression_log2
-# ---------------------------------------------------------------------------
-TISSUES = [f"Tissue_{i}" for i in range(12)]
-
-
-def _write_gct(path: Path, rows, gz=False, gct_header=True):
-    """rows: list of (Name, Description, [12 tissue values])"""
-    lines = []
-    if gct_header:
-        lines += ["#1.2", f"{len(rows)}\t{len(TISSUES)}"]
-    lines.append("\t".join(["Name", "Description"] + TISSUES))
-    for name, desc, vals in rows:
-        lines.append("\t".join([name, desc] + ["" if v is None else str(v) for v in vals]))
-    text = "\n".join(lines) + "\n"
-    if gz:
-        with gzip.open(path, "wt") as f:
-            f.write(text)
-    else:
-        path.write_text(text)
-
-
-ROWS = [
-    ("ENSG00000000001.5", "GENEA", [0.0] * 12),                       # median 0   -> log2(1) = 0
-    ("ENSG00000000002.7", "GENEB", list(range(1, 13))),               # median 6.5 -> log2(7.5)
-    ("ENSG00000000003.1", "GENEC", [10.0] * 6 + [None] * 6),          # NaN ignored -> median 10
-    ("ENSG00000000004.2", "GENED", [None] * 12),                      # all NaN -> missing
-]
-
-
-@pytest.mark.parametrize("gz,gct_header", [(True, True), (False, True), (False, False)])
-def test_expression_values_match_r_logic(tmp_path, gz, gct_header):
-    p = tmp_path / ("expr.gct.gz" if gz else "expr.gct")
-    _write_gct(p, ROWS, gz=gz, gct_header=gct_header)
-    t = GTExExpressionTable(p)
-    assert t.lookup("ENSG00000000001.9") == pytest.approx(0.0)                 # version-stripped
-    assert t.lookup("ENSG00000000002") == pytest.approx(math.log2(6.5 + 1))
-    assert t.lookup("ENSG00000000003") == pytest.approx(math.log2(10.0 + 1))
-    assert t.lookup("ENSG00000000004") is None                                  # all NaN
-    assert t.lookup("ENSG99999999999") is None                                  # unknown gene
-
-
-def test_expression_symbol_fallback_and_switch(tmp_path):
-    p = tmp_path / "expr.gct"
-    _write_gct(p, ROWS)
-    on = GTExExpressionTable(p, symbol_fallback=True)
-    off = GTExExpressionTable(p, symbol_fallback=False)
-    assert on.lookup("ENSGDRIFTED", gene_symbol="GENEB") == pytest.approx(math.log2(7.5))
-    assert off.lookup("ENSGDRIFTED", gene_symbol="GENEB") is None
-    # ID match wins over symbol
-    assert on.lookup("ENSG00000000001", gene_symbol="GENEB") == pytest.approx(0.0)
-
-
-def test_expression_duplicate_stripped_ids_keep_first(tmp_path):
-    p = tmp_path / "expr.gct"
-    rows = [("ENSG00000000009.1", "X", [1.0] * 12), ("ENSG00000000009.1_PAR_Y", "Y", [100.0] * 12)]
-    _write_gct(p, rows)
-    assert GTExExpressionTable(p).lookup("ENSG00000000009") == pytest.approx(1.0)
-
-
-def test_expression_rejects_non_gtex_table(tmp_path):
-    p = tmp_path / "bad.tsv"
-    p.write_text("Name\tDescription\tT1\tT2\nENSG1\tA\t1\t2\n")
-    with pytest.raises(ValueError):
-        GTExExpressionTable(p)
-
 
 # ---------------------------------------------------------------------------
 # FeatureAnnotator end to end (toy transcript, fake conservation / half-life)
 # ---------------------------------------------------------------------------
-class _FakePhastcons:
+class _FakePhylop:
     def median_over_blocks(self, blocks):
         # real signature: blocks are (chrom, start_1based, end_1based); returns (median, total_bp, valid_bp)
         total = sum(e - s + 1 for _chrom, s, e in blocks)
@@ -207,12 +140,10 @@ def test_annotator_returns_exactly_the_eight_features(tmp_path):
     pyfaidx = pytest.importorskip("pyfaidx")
     genome = _toy_genome()
     fa = pyfaidx.Fasta(str(_write_fasta(tmp_path, genome)), sequence_always_upper=True)
-    expr_path = tmp_path / "expr.gct"
-    _write_gct(expr_path, [("ENSGTOY01.1", "TOYGENE", list(range(1, 13)))])
     tx = _toy_tx("+")
     annot = FeatureAnnotator(
-        tx_index={tx.transcript_id: tx}, fasta=fa, phastcons=_FakePhastcons(),
-        halflife=_FakeHalfLife(), expression=GTExExpressionTable(expr_path),
+        tx_index={tx.transcript_id: tx}, fasta=fa, phylop=_FakePhylop(),
+        halflife=_FakeHalfLife(), isoform_counts={"ENSGTOY01": 7},
     )
     res = annot.annotate({"variant_id": "v1", "txnames": "ENSTTOY01.1", "gene": "TOYGENE",
                           "contig": "chr1", "position": 350})
@@ -225,26 +156,29 @@ def test_annotator_returns_exactly_the_eight_features(tmp_path):
     cds = _expected_cds(genome, tx.cds_with_stop(), "+")
     assert row["cdsseqs_AU_content"] == pytest.approx(_au_content(cds))
     assert row["cdsseqs_UC_content"] == pytest.approx(_uc_content(cds))
-    assert row["MedianExpression_log2"] == pytest.approx(math.log2(6.5 + 1))
     assert row["half_life_PC1"] == pytest.approx(1.25)
-    assert row["phastcons_new3utr_first200_median"] == pytest.approx(0.42)
-    assert row["last.EJC"] == "penultimate.last50bp" and row["mut.exon"] == 2
+    assert row["phylop_new3utr_first200_median"] == pytest.approx(0.42)
+    assert row["isoform_count"] == 7
+    # toy "+" has 3 exons and the PTC sits in coding exon 2,
+    # so AmountExonsAfter = exon_count - mut.exon = 3 - 2 = 1
+    assert row["last.EJC"] == "penultimate.last50bp" and row["AmountExonsAfter"] == 1
 
     qc = res.to_qc_row()
-    assert qc["expression_missing"] is False and "ptc_to_ejc_empty" not in qc
+    assert qc["isoform_count_missing"] is False and "ptc_to_ejc_empty" not in qc
 
 
-def test_annotator_flags_missing_expression(tmp_path):
+def test_annotator_fills_unmapped_isoform_count(tmp_path):
+    """A gene absent from the GTF counts gets isoform_count = 1, matching
+    Features/13_isoform_count_features.py line 115 (mapped.fillna(1)), and is
+    flagged in QC so the assumption isn't invisible."""
     pyfaidx = pytest.importorskip("pyfaidx")
     fa = pyfaidx.Fasta(str(_write_fasta(tmp_path, _toy_genome())), sequence_always_upper=True)
-    expr_path = tmp_path / "expr.gct"
-    _write_gct(expr_path, [("ENSGOTHER.1", "OTHER", [1.0] * 12)])
     tx = _toy_tx("+")
-    annot = FeatureAnnotator({tx.transcript_id: tx}, fa, _FakePhastcons(), _FakeHalfLife(),
-                             GTExExpressionTable(expr_path))
+    annot = FeatureAnnotator({tx.transcript_id: tx}, fa, _FakePhylop(), _FakeHalfLife(),
+                             {"ENSGOTHER": 12})
     res = annot.annotate({"variant_id": "v1", "txnames": "ENSTTOY01", "gene": "NOTHERE",
                           "contig": "chr1", "position": 350})
-    assert res.MedianExpression_log2 is None and res.expression_missing is True
+    assert res.isoform_count == 1 and res.isoform_count_missing is True
 
 
 # ---------------------------------------------------------------------------
@@ -258,15 +192,16 @@ def test_predict_imputation_uses_training_medians_and_does_not_zero_fill(tmp_pat
     import predict as tk_predict
 
     medians = tmp_path / "medians.json"
-    medians.write_text(json.dumps({"MedianExpression_log2": 3.83, "half_life_PC1": 1.13, "CADD_phred": 37.0}))
+    medians.write_text(json.dumps({"half_life_PC1": 0.7728, "CADD_phred": 37.0}))
     X = pd.DataFrame({
         "half_life_PC1": [np.nan, 0.5],
-        "MedianExpression_log2": [np.nan, 4.0],
-        "phastcons_new3utr_first200_median": [np.nan, 0.3],
+        "phylop_new3utr_first200_median": [np.nan, 0.3],
+        "isoform_count": [np.nan, 7.0],
     })
     out, report = tk_predict.apply_training_imputation(X.copy(), medians)
-    assert out["MedianExpression_log2"].tolist() == [3.83, 4.0]
-    assert out["half_life_PC1"].tolist() == [1.13, 0.5]
-    assert math.isnan(out.loc[0, "phastcons_new3utr_first200_median"])   # not zero-filled (matches training)
-    assert set(report["imputed"]) == {"half_life_PC1", "MedianExpression_log2"}
+    assert out["half_life_PC1"].tolist() == [0.7728, 0.5]
+    # neither median-imputed nor zero-filled — left NaN for CatBoost
+    assert np.isnan(out["phylop_new3utr_first200_median"].iloc[0])
+    assert np.isnan(out["isoform_count"].iloc[0])
+    assert report["zero_filled"] == {}
     assert tk_predict.ZERO_FILL_COLUMNS == []

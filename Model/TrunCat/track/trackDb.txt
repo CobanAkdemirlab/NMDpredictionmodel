@@ -1,7 +1,7 @@
 track truncat_predictions
-bigDataUrl https://raw.githubusercontent.com/CobanAkdemirLab/NMDpredictionmodel/main/Model/TrunCat/track/truncat_predictions.bb
+bigDataUrl https://raw.githubusercontent.com/CobanAkdemirlab/NMDpredictionmodel/main/Model/TrunCat/track/truncat_predictions.bb
 shortLabel TrunCat predictions
-longLabel TrunCat NMD-escape predictions, scored variants only (not genome-wide)
+longLabel TrunCat NMD-escape predictions, scored variants only (not genome-wide). TOPMed entries are out-of-fold predictions; cohort entries flagged inTopmedTraining=yes were scored by a model trained on that variant.
 type bigBed 6 +
 itemRgb off
 visibility pack

@@ -1,0 +1,105 @@
+{
+  "score": "P(escape) = oof_prob",
+  "tier_names": [
+    "High-confidence sensitive",
+    "Probable sensitive",
+    "Uncertain",
+    "Probable escape",
+    "High-confidence escape"
+  ],
+  "tier_cuts": [
+    0.2,
+    0.35,
+    0.65,
+    0.8
+  ],
+  "tier_targets": [
+    [
+      0.0,
+      0.2
+    ],
+    [
+      0.2,
+      0.35
+    ],
+    [
+      0.35,
+      0.65
+    ],
+    [
+      0.65,
+      0.8
+    ],
+    [
+      0.8,
+      1.0
+    ]
+  ],
+  "precision_target": 0.8,
+  "model_for_tiers": "TrunCat",
+  "bootstrap": {
+    "type": "gene-clustered",
+    "n_boot": 1000,
+    "seed": 42
+  },
+  "oof_check": {
+    "High-confidence sensitive": {
+      "n": 181,
+      "observed_escape_rate": 0.1768,
+      "ci": [
+        0.1209,
+        0.2369
+      ],
+      "supported": true
+    },
+    "Probable sensitive": {
+      "n": 892,
+      "observed_escape_rate": 0.2724,
+      "ci": [
+        0.2402,
+        0.3031
+      ],
+      "supported": true
+    },
+    "Uncertain": {
+      "n": 2529,
+      "observed_escape_rate": 0.4903,
+      "ci": [
+        0.4664,
+        0.5134
+      ],
+      "supported": true
+    },
+    "Probable escape": {
+      "n": 1037,
+      "observed_escape_rate": 0.7396,
+      "ci": [
+        0.7083,
+        0.7703
+      ],
+      "supported": true
+    },
+    "High-confidence escape": {
+      "n": 1403,
+      "observed_escape_rate": 0.8952,
+      "ci": [
+        0.8797,
+        0.911
+      ],
+      "supported": true
+    }
+  },
+  "crossing_points": {
+    "escape_precision_crossing": {
+      "threshold": 0.61,
+      "precision": 0.8077344035023714,
+      "n": 2741
+    },
+    "sensitive_npv_crossing": {
+      "threshold": 0.27,
+      "npv": 0.8140000000000001,
+      "n": 500
+    }
+  },
+  "ece_quantile_bins": 0.0137
+}

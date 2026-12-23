@@ -1,5 +1,5 @@
 cohort	High-confidence sensitive	Probable sensitive	Uncertain	Probable escape	High-confidence escape	N total
-ClinVar	16.9	32.9	33.0	9.8	7.5	30128
-GREGoR	14.2	26.3	29.2	16.8	13.5	2548
-TOPMed (OOF, reference)	14.3	28.7	30.8	14.4	11.8	5749
-gnomAD	15.6	29.1	31.0	14.1	10.3	137857
+ClinVar	4.5	15.5	45.5	17.5	17.0	30128
+GREGoR	4.4	13.9	34.9	17.9	28.9	2548
+TOPMed (OOF, reference)	3.0	14.8	41.9	17.2	23.2	6042
+gnomAD	3.8	14.9	40.1	18.4	22.8	137857

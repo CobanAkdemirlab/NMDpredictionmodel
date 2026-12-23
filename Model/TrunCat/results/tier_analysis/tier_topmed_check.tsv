@@ -1,0 +1,6 @@
+tier	n	target	mean_predicted	observed	ci_95	observed_minus_predicted	supported
+High-confidence sensitive	181	0.00-0.20	0.162	0.1768	0.121-0.237	0.015	True
+Probable sensitive	892	0.20-0.35	0.285	0.2724	0.240-0.303	-0.013	True
+Uncertain	2529	0.35-0.65	0.499	0.4903	0.466-0.513	-0.009	True
+Probable escape	1037	0.65-0.80	0.724	0.7396	0.708-0.770	0.016	True
+High-confidence escape	1403	0.80-1.00	0.886	0.8952	0.880-0.911	0.009	True

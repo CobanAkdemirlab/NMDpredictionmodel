@@ -1,38 +1,38 @@
 {
   "rule_50nt_feature": "last.EJC",
   "ablation_top_n": 30,
-  "baseline_oof_auc": 0.782371460241714,
-  "ablated_oof_auc": 0.776259436732505,
-  "delta_auc": -0.00611202350920903,
+  "baseline_oof_auc": 0.7822750981132279,
+  "ablated_oof_auc": 0.7784733798449333,
+  "delta_auc": -0.0038017182682946737,
   "top_absorbing_features": [
     {
       "feature": "phylop_ejc_100bp_median",
-      "rank_before": 28,
-      "rank_after": 9,
-      "rank_change": 19
+      "rank_before": 20,
+      "rank_after": 10,
+      "rank_change": 10
+    },
+    {
+      "feature": "ThreeUTR_AUcontentlast100",
+      "rank_before": 31,
+      "rank_after": 22,
+      "rank_change": 9
     },
     {
       "feature": "AmountExonsAfter",
-      "rank_before": 18,
+      "rank_before": 6,
       "rank_after": 1,
-      "rank_change": 17
+      "rank_change": 5
     },
     {
-      "feature": "relPTC_exon",
-      "rank_before": 31,
-      "rank_after": 18,
-      "rank_change": 13
+      "feature": "phastcons_new3utr_first200_median",
+      "rank_before": 12,
+      "rank_after": 9,
+      "rank_change": 3
     },
     {
-      "feature": "phylop_new3utr_first200_median",
-      "rank_before": 30,
-      "rank_after": 22,
-      "rank_change": 8
-    },
-    {
-      "feature": "utr3_200.RBM5",
-      "rank_before": 29,
-      "rank_after": 26,
+      "feature": "CADD_phred",
+      "rank_before": 24,
+      "rank_after": 21,
       "rank_change": 3
     }
   ]

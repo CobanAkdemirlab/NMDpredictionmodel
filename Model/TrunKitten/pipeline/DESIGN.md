@@ -19,6 +19,40 @@ transcript assignment.
 
 ---
 
+## 0. Revision history
+
+**v0.3.0 — TOPMed Freeze 10 retrain (December 2026).** The LOFO feature-selection
+rule was re-run on the Freeze 10 training table (6,042 variants × 642 features) and
+returned a different set of 8:
+
+| Out | In |
+| --- | --- |
+| `mut.exon` | `AmountExonsAfter` |
+| `MedianExpression_log2` | `isoform_count` |
+| `phastcons_new3utr_first200_median` | `phylop_new3utr_first200_median` |
+
+The GTEx dependency is gone entirely (`expression.py` deleted). `mut.exon` survives
+as an internal quantity, because `AmountExonsAfter` is derived from it.
+
+**Four definitions in this document were wrong before v0.3.0** and have been
+corrected against the code and the R. They are called out inline below, because
+anyone who reimplemented from the old text would not have reproduced the training
+features:
+
+1. §1.1 `last.EJC` said "all transcript exons". The code and
+   `Annotation/03_PTC_annotation.R` use **coding** exons.
+2. §1.5 `mut.exon` (was §1.2) said "all transcript exons". The R computes it by
+   walking `coding.pos` against `cds_exons`, so it is the **coding** exon rank.
+3. §1.3 `relativePTClocation` said the denominator was the full spliced transcript
+   length including UTRs. It is **CDS length + stop codon**.
+4. §1.1 omitted the ≥50 bp penultimate-CDS-length guard, and the last-50bp bound is
+   `≤ 49`, not `≤ 50`.
+
+Feature sections below are numbered in the model's own column order
+(`trunkitten_features.json["features_in_order"]`), since CatBoost is order-sensitive.
+
+---
+
 ## 1. Feature definitions
 
 All transcript-oriented coordinates use **1-based, inclusive** positions within
@@ -38,92 +72,94 @@ Plausible interpretations:
 - (a) After the first mutated base (genomic `position`).
 - (b) After the full 3-nt stop codon (position + 2 on + strand, position − 2 on − strand).
 
-**Recommendation: (a), the first mutated base.** This matches the existing
+**Resolved: (a), the first mutated base.** This matches the existing
 training-data conservation script (`new3utr_blocks` uses `ptc + 1` on +strand
 and `ptc − 1` on −strand — one base past the mutated site, which is the SNV
 position). Using (b) would shift all `new3utr` regions by 2 bp relative to the
-training distribution and create silent skew in `phastcons_new3utr_first200_median`.
+training distribution and create silent skew in `phylop_new3utr_first200_median`.
 
 ### 1.1 `last.EJC` — categorical {`upstream`, `penultimate.last50bp`, `last.exon`}
 
 - **Meaning**: Canonical NMD positional rule. PTCs in the last exon or within
   50 nt of the last exon-exon junction typically escape the canonical EJC-EJC
   mechanism.
-- **Rule**: Use **all transcript exons** (not coding-only), ordered 5′→3′ along
-  the transcript:
-  - `last.exon` ⇢ PTC is in the final exon (highest transcript-order rank).
-  - `penultimate.last50bp` ⇢ PTC is in the second-to-last exon **AND** the
-    transcript-oriented distance from the PTC to the 3′ end of that exon is
-    ≤ 50 nt.
+- **Rule**: Use **coding exons only**, ordered 5′→3′ along the transcript.
+  (Corrected — this document previously said all transcript exons. See
+  `transcript.py::last_ejc_category`, which works from `coding_exon_flags()` and
+  `coding_exon_rank()`.)
+  - `last.exon` ⇢ PTC is in the final coding exon (`c_rank == n_coding`), or the
+    transcript has a single coding exon.
+  - `penultimate.last50bp` ⇢ **all three** of:
+    1. PTC is in the second-to-last coding exon (`c_rank == n_coding - 1`);
+    2. the transcript-oriented distance from the PTC to the 3′ end of that exon's
+       coding portion is **≤ 49**;
+    3. the CDS-with-stop length of that penultimate coding exon is **≥ 50 bp**.
   - `upstream` ⇢ everything else.
+- **Why ≤ 49 and not ≤ 50**: `Annotation/03_PTC_annotation.R` sets
+  `fifty_position <- penultimate_end - 49`, a 50-position window counted
+  inclusively. An earlier version of this document recorded `- 50`, and the code
+  matched the document, spanning 51 positions. 45 variants in the Freeze 10
+  training table sit exactly on that boundary and are labelled `upstream`; of the
+  57 variants with `PTC.2.EJC == 50` exactly, training calls 45 `upstream` and 12
+  `last.exon`, and **none** `penultimate.last50bp`.
+- **Why the ≥50 bp length guard**: it prevents a tiny penultimate exon, where the
+  whole exon is effectively "the last 50 bp", from being called
+  `penultimate.last50bp`. Matches `penultimate_length >= 50` in the R.
 - **Exon ordering**: On + strand, 5′→3′ = ascending genomic start. On −
   strand, reverse — the exon with the smallest genomic start is the *last*
   exon. We compute rank from strand-oriented order.
-- **Last 50 bp definition (penultimate exon, transcript-oriented)**:
-  - + strand: `penultimate.end - ptc ≤ 50` (genomic `end` is the 3′ boundary).
-  - − strand: `ptc - penultimate.start ≤ 50` (genomic `start` is the 3′ boundary).
 - **Boundary PTCs**: If the PTC genomic position sits exactly at an exon
   boundary, it is assigned to the exon whose interval includes it (exon
   intervals are closed `[start, end]`). A variant at a splice site itself is
   flagged in the QC `boundary_ambiguous` column but still assigned by the
   inclusive rule above.
 - **Output**: string in {`upstream`, `penultimate.last50bp`, `last.exon`}.
-- **Edge cases**: Single-exon transcripts → always `last.exon`.
+- **Categorical handling**: this is the model's **only** categorical feature
+  (`trunkitten_features.json["categorical_features"] == ["last.EJC"]`). Level
+  strings must match training exactly.
+- **Edge cases**: Single-coding-exon transcripts → always `last.exon`.
 
-### 1.2 `mut.exon` — integer
+### 1.2 `half_life_PC1` — float
 
-- **Meaning**: The 1-based transcript-order rank of the PTC-containing exon,
-  across **all** transcript exons (not coding-only). This is the standard
-  "exon number" that matches the training feature (redundant with
-  `AmountExonsBefore`, which was dropped because `mut.exon` encodes the same
-  information).
-- **Ordering**: strand-oriented 5′→3′, same as §1.1.
-- **Boundary handling**: Same inclusive rule as `last.EJC`.
-- **Output**: int ≥ 1.
+- **Source**: Excel file indexed by ENSG gene IDs (Agarwal & Kelley 2022
+  supplementary table).
+- **Merge logic**:
+  1. From the GTF, for each `txnames` (transcript ID), read the transcript
+     feature's `gene_id` attribute.
+  2. Strip the Gencode version suffix (`ENSG00000123456.5` → `ENSG00000123456`).
+  3. Strip version suffixes from the Excel table's ENSG keys too.
+  4. Left-join. A gene-symbol fallback handles ENSGs absent from the table.
+- **Missing handling**: retain `NaN` plus a `half_life_missing` flag.
+  `predict.py` median-imputes it from `training_medians.json`, as notebook 02
+  does. For the Freeze 10 model the training median is **0.7728**.
+  (Imputing per-cohort medians would be wrong — it would drift the feature
+  distribution relative to training.)
+- **This is the only one of the 8 that `predict.py` median-imputes.**
 
-### 1.3 `relativePTClocation` — float in [0, 1]
+### 1.3 `relativePTClocation` — float in (0, 1]
 
-- **Numerator**: transcript-oriented nucleotide position of the PTC within the
-  full spliced mature transcript (1-based). Computed by walking exons
-  5′→3′ and summing lengths of upstream exons plus the within-exon offset.
-- **Denominator**: total spliced transcript length = Σ(exon lengths) (UTR +
-  CDS + UTR; matches the training denominator).
-- **Formula** (+ strand):
+**Corrected in v0.3.0.** This document previously specified the full spliced
+transcript length (UTR + CDS + UTR) as the denominator. That is wrong. The
+training convention is `relativePTClocation <- coding.pos / cds_length`, where
+`cds_length` comes from Bioconductor `extractTranscriptSeqs(cdsBy(...))`, which
+extends CDS ranges to include the `stop_codon` records.
+
+- **Numerator**: `coding.pos` — the PTC's 1-based position within the CDS,
+  walking CDS intervals 5′→3′ in transcript order. Does not include the stop
+  codon, since the PTC is by definition before the native stop.
+- **Denominator**: `sum(CDS interval lengths) + sum(stop_codon interval lengths)`
+  — i.e. CDS length + 3 for a standard stop.
+- **Formula**:
   ```
-  transcript_pos = Σ(len of exons k where k < mut.exon) + (ptc - exon_start + 1)
-  relativePTClocation = transcript_pos / Σ(all exon lengths)
+  relativePTClocation = coding.pos / (cds_length + stop_codon_length)
   ```
-- **Formula** (− strand):
-  ```
-  transcript_pos = Σ(len of exons k where k < mut.exon) + (exon_end - ptc + 1)
-  ```
+- **UTRs are NOT included** in either the numerator or the denominator.
 - **PTC convention**: uses genomic `position` (first mutated base); same
   convention as `conservation_score_extraction_v2.py`.
-- **UTR included**: yes — denominator is total exonic length.
-- **Output**: float in (0, 1].
+- **Implementation**: `transcript.py::relative_ptc_location`.
+- **Output**: float in (0, 1]. `NaN` if the PTC does not map inside the CDS.
 
-### 1.4 `AmountExonsAfter` — REMOVED from TrunKitten
-
-**Status: not part of the final TrunKitten feature set.** In the corrected
-analysis it appeared in 4 of 5 leave-one-fold-out top-10 rankings, so it did not
-meet the 5/5 stability rule. `minicat` no longer reports it; `amount_exons_after`
-remains in `transcript.py` (TrunCat convention, covered by the toy tests). The
-definition is kept for reference.
-
-- **Meaning**: number of **coding exons** strictly downstream (in transcript
-  order) of the exon that contains the PTC.
-- **Coding exon identification**: A transcript exon is "coding" if it
-  overlaps any CDS record for that transcript in the GTF, i.e.
-  `exon.start ≤ cds.end` AND `exon.end ≥ cds.start` for any CDS entry. Use
-  Gencode `feature=="CDS"` records.
-- **PTC-containing exon**: counted as the reference exon; not included in the
-  "after" count even if only partially coding (e.g. the PTC sits in a
-  partially-coding exon — it is the *current* exon, not an after-exon).
-- **Transcript order**: strand-oriented 5′→3′, same as §1.1.
-- **Last-exon PTCs**: `AmountExonsAfter = 0`.
-- **Output**: int ≥ 0.
-
-### 1.5 `cdsseqs_AU_content` — float in [0, 1]
+### 1.4 `cdsseqs_AU_content` — float in [0, 1]
 
 **"cdsseqs" — disambiguation.**
 
@@ -132,7 +168,7 @@ Plausible interpretations:
 - (b) The **truncated** CDS from start codon up to and including the PTC codon.
 - (c) The truncated CDS up to but excluding the PTC codon.
 
-**Recommendation: (a), the full annotated CDS**, start codon through (and
+**Resolved: (a), the full annotated CDS**, start codon through (and
 including) the native stop codon. Rationale:
 1. The training feature name is plural "cdsseq**s**" — plural = the full CDS
    strings as annotated, not a variant-specific truncation.
@@ -156,71 +192,51 @@ feature as-trained (AU, UC) — no character substitution needed:
 The denominator is the full sequence length, including any N bases, to match
 R `Biostrings::alphabetFrequency(baseOnly = TRUE, as.prob = TRUE)` used in training.
 
-### 1.6 `cdsseq_AUcontentlast200` — REMOVED from TrunKitten
+### 1.5 `AmountExonsAfter` — integer ≥ 0
 
-**Status: not part of TrunKitten.** The feature was in the first submission's
-10-feature set. In the corrected pipeline it is removed during feature cleaning
-(notebook 02) as redundant with `cdsseq_AUcontentlast100` (r = 0.94), so it is
-not in TrunCat's final feature set either, and `minicat` does not compute it.
-The definitional rationale below is kept for historical reference.
+**Reinstated in v0.3.0.** This document previously carried it as "REMOVED from
+TrunKitten" — true for the first submission's feature set, where it appeared in
+only 4 of 5 LOFO top-10 rankings. On Freeze 10 it meets the 5/5 rule and is back
+in the model.
 
-Note: singular `cdsseq` here vs plural `cdsseqs` above.
+- **Formula** (`Features/05_PTC_geometry_derived_features.R` line 139):
+  ```
+  AmountExonsAfter = as.integer(exon_count) - PTCBearingExon
+  ```
+  which in minicat is `coding_exon_count - mut_exon`.
+- **`exon_count` is the CODING exon count, not the transcript exon count.**
+  `Annotation/02_GENCODEv26_transcript_structure.R` §8 ("Number of coding exons")
+  defines `get_exon_count` as the number of rows where `!is.na(tx_metadata$CDSID)`.
+  The column name invites the other reading. Using the transcript exon count
+  instead reproduces only ~61% of training values.
+- **Related gotcha**: `cds_exons` in the training tables is a **list** of
+  comma-separated CDS exon offsets, not a count. `exon_count` is the count of
+  them. Reading `cds_exons` as a scalar silently yields nonsense, and a CSV
+  round-trip can split it across columns.
+- **Semantics**: since `mut.exon` is also a coding-exon rank (§1.5 note below),
+  this equals the number of coding exons strictly downstream, in transcript
+  order, of the coding exon containing the PTC.
+- **Transcript order**: strand-oriented 5′→3′, same as §1.1.
+- **Last-coding-exon PTCs**: `AmountExonsAfter = 0`.
+- **Output**: int ≥ 0.
 
-**"last200" disambiguation.**
+### 1.6 `cdsseqs_UC_content` — float in [0, 1]
 
-Plausible interpretations:
-- (a) Last 200 nt of the annotated CDS (before the native stop codon).
-- (b) Last 200 nt before the PTC (i.e. the last 200 nt of the truncated CDS).
-- (c) Last 200 nt of the full CDS including the native stop codon.
-
-**Recommendation: (a), the last 200 nt of the annotated CDS immediately
-before the native stop codon.** Rationale:
-1. The zero-fill logic in `02_feature_cleaning_and_selection.ipynb`
-   zero-fills this feature only when the CDS is shorter than the window size
-   — confirming it's a fixed annotation-level window, not a variant-truncated
-   one. A variant-truncated "last 200 before PTC" would be missing for any
-   variant too close to the CDS start, which is *not* how the training
-   feature is distributed.
-2. This feature appears in rows of the conservation pipeline keyed by
-   transcript only; its value would be identical for two PTCs in the same
-   transcript — consistent with (a).
-3. Interpretation (a) makes the feature independent of variant position,
-   matching the behavior of `cdsseqs_AU_content`.
-
-**Definition:** Take the transcript-oriented CDS sequence (start codon →
-base just before native stop codon, **excluding** the stop codon itself).
-Take the last 200 bases of this sequence (or the full CDS if `len < 200`, and
-emit `cds_length_short_flag=True`). Compute `AU_content` on those bases.
-
-If CDS length < 200, the training pipeline zero-fills this (see
-`utr_zero_fill` in Notebook 02). We return the actual fraction and flag it;
-the inference user applies the same zero-fill rule before scoring.
-
-### 1.7 `cdsseqs_UC_content` — float in [0, 1]
-
-Same as §1.5 but `(count(T) + count(C)) / total_bases` ("UC" in the RNA alphabet
+Same as §1.4 but `(count(T) + count(C)) / total_bases` ("UC" in the RNA alphabet
 = T+C on DNA), computed on the full annotated CDS including the native stop
-codon (§1.5 convention). Depends only on the transcript, not on the variant.
+codon (§1.4 convention). Depends only on the transcript, not on the variant.
 It is not missing for any transcript with a CDS.
 
-### 1.8 `half_life_PC1` — float
+### 1.7 `phylop_new3utr_first200_median` — float
 
-- **Source**: Excel file indexed by ENSG gene IDs.
-- **Merge logic**:
-  1. From the GTF, for each `txnames` (transcript ID), read the transcript
-     feature's `gene_id` attribute.
-  2. Strip the Gencode version suffix (`ENSG00000123456.5` → `ENSG00000123456`).
-  3. Strip version suffixes from the Excel table's ENSG keys too.
-  4. Left-join.
-- **Missing handling**: retain `NaN`. The training pipeline median-imputes
-  `half_life_PC1` (median = 1.1303 in the v4 cleaned file; see Notebook 02
-  log). For external prediction we output `NaN` and a `half_life_PC1_missing`
-  flag; the inference-time consumer applies the same median from the
-  training distribution. (Imputing per-cohort medians would be wrong — it
-  would drift the feature distribution relative to training.)
+**Changed in v0.3.0** from phastCons to phyloP on the same window. The region
+definition is unchanged; only the conservation track differs. phastCons is no
+longer an input.
 
-### 1.9 `phastcons_new3utr_first200_median` — float
-
+- **Track**: phyloP 100-way vertebrate, hg38 (`hg38.phyloP100way.bw`). Note that
+  phyloP is signed (positive = conserved, negative = accelerated), unlike
+  phastCons probabilities in [0, 1], so the feature's range and sign conventions
+  differ from the pre-v0.3.0 values. Do not compare them numerically.
 - **Region** (transcript-oriented): from the base immediately **after** the
   PTC position through the 3′ end of the transcript, truncated to the first
   200 transcript bases.
@@ -239,38 +255,107 @@ It is not missing for any transcript with a CDS.
 - **Last-exon PTCs**: the new3utr region exists (it spans the remainder of
   the last exon). Generally shorter than 200 nt; `downstream_new3utr_len`
   records the actual length.
-- **Missing / absent region**: `NaN`, plus `new3utr_empty` flag. Training
-  pipeline zero-fills; inference consumer applies the same zero-fill.
+- **Missing / absent region**: `NaN`, plus `new3utr_empty` flag. Left as NaN
+  for CatBoost's native handling — **not** zero-filled and **not**
+  median-imputed. Notebook 02's `utr_zero_fill` list covers only 3′/5′UTR
+  content and length columns, none of which are in this model, and
+  `predict.py::ZERO_FILL_COLUMNS` is correspondingly empty.
 - **BigWig vs BED input**:
   - BigWig → `pyBigWig.values(chrom, start0, end0, numpy=True)` per segment.
   - BED/bedGraph → build an interval tree (e.g. via `pyranges`) keyed by
     chromosome; for each region segment, compute the weighted per-base
     vector by intersecting with BED entries and carrying the score field.
     We provide a `_extract_from_bed` fallback in `conservation.py`.
+- **Caveat**: this feature partly reflects last-exon status (it is associated with
+  `last.EJC`), so it should not be read as an independent conservation signal.
 
-### 1.10 `MedianExpression_log2` — float
+### 1.8 `isoform_count` — integer ≥ 1
 
-- **Source**: GTEx v8 median gene-level TPM by tissue
-  (`GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz`,
-  https://www.gtexportal.org/home/downloads/adult-gtex/bulk_tissue_expression).
-  Same file and logic as `Features/04_gene_level_features.R`.
-- **Definition**: for each gene, the **median across all tissue columns** of the
-  per-tissue median TPM (NaN ignored), then `log2(x + 1)`.
-- **Gene key**: GTEx v8 uses GENCODE v26 gene IDs, the same release as the GTF, so
-  the lookup is by version-stripped ENSG from the GTF (`gene_id` of the
-  `txnames` transcript). If the ENSG is absent, a gene-symbol fallback (GTEx
-  `Description` column) is tried, as for `half_life_PC1`; set
-  `expression_symbol_fallback: false` to use IDs only.
-- **Missing handling**: `NaN` plus `expression_missing=True`. `predict.py`
-  median-imputes it from `training_medians.json` (notebook 02 does the same).
-- **Caveat**: in the TOPMed data this feature correlates modestly with sequencing
-  read depth, which is worth keeping in mind for cohorts with a different depth
-  profile.
+**New in v0.3.0.**
 
-### Note on `phastcons_new3utr_first200_median` (§1.9)
+- **Definition** (`Features/13_isoform_count_features.py` line 115): the number of
+  distinct `transcript` records for the gene in the GENCODE v26 GTF, **any
+  biotype** — protein-coding, retained-intron, NMD-targeted and lncRNA
+  transcripts all count. Unmapped genes are filled with `1`
+  (`df["isoform_count"] = mapped.fillna(1).astype(int)`).
+- **Implementation**: `gtf_index.build_gene_isoform_counts()`. For GENCODE v26
+  this yields 58,278 genes over 199,391 transcripts; median 1 isoform per gene,
+  max 170.
+- **Why a separate GTF pass**: `build_transcript_index()` may be filtered to
+  `wanted_tx_ids_stripped`, so counting genes from that index would undercount —
+  usually to 1 — without raising anything. The second pass is deliberate; do not
+  "optimise" it away.
+- **Gene key**: version-stripped ENSG from the GTF (`gene_id` of the `txnames`
+  transcript), i.e. resolved **through the transcript**.
+- **Divergence from the training table**: the training tables carry
+  `ensembl_gene_id` from the gene-level constraint tables in
+  `Features/04_gene_level_features.R`, which is a *different source* from the
+  transcript and can be on a newer Ensembl release. When the two disagree,
+  training's gene-keyed lookups miss and fall back to `isoform_count = 1` with a
+  median-imputed `half_life_PC1`, while minicat resolves correctly. This accounts
+  for the single disagreement in the 6,327-variant validation (HOMEZ,
+  `ENSG00000290292` in the table vs v26's `ENSG00000215271`). minicat's value is
+  the correct one.
+- **Missing handling**: `isoform_count_missing=True` and the value filled with `1`,
+  matching training. Not median-imputed.
+- **Output**: int ≥ 1.
 
-This feature partly reflects last-exon status (it is associated with `last.EJC`),
-so it should not be read as an independent conservation signal.
+### Retired features
+
+Kept here because the definitional work is still referenced elsewhere and because
+the retirements are easy to re-introduce by accident. `tests/test_feature_contract.py`
+asserts that none of these reappears in `REQUIRED_FEATURES`.
+
+#### `mut.exon` — retired as a feature, retained internally
+
+- **Status**: dropped from the model in v0.3.0, but still computed, because
+  `AmountExonsAfter` (§1.5) is derived from it and §1.3's `coding.pos` walk uses
+  the same exon location.
+- **Meaning**: the 1-based transcript-order rank of the PTC-containing exon among
+  **coding** exons. *(Corrected — this document previously said "across all
+  transcript exons". `Annotation/03_PTC_annotation.R` line 327 computes it as
+  `mapply(get_mutated_exon, variants$coding.pos, variants$cds_exons)`, walking the
+  CDS, so it is the coding rank. `features.py` line 175 does the same:
+  `mut_exon = coding_rank if coding_rank is not None else loc.exon_rank`, with the
+  all-exon fallback reachable only for a PTC in a non-coding exon, which should
+  not occur for a stop-gain.)*
+- **Ordering**: strand-oriented 5′→3′, same as §1.1.
+- **Boundary handling**: same inclusive rule as `last.EJC`.
+- **Note**: `AmountExonsBefore` was dropped from the full feature set as redundant
+  with `mut.exon`. That rationale no longer transfers to `AmountExonsAfter`, which
+  is in the model on its own SHAP and LOFO evidence.
+
+#### `MedianExpression_log2` — retired in v0.3.0
+
+- **Was**: GTEx v8 median gene-level TPM by tissue — for each gene, the median
+  across all tissue columns of the per-tissue median TPM (NaN ignored), then
+  `log2(x + 1)`. Same file and logic as `Features/04_gene_level_features.R`.
+- **Why it mattered that it went**: it was the second of the two median-imputed
+  features and the only reason the pipeline needed a 500 MB GTEx download.
+  `expression.py` is deleted; `config.yaml` no longer takes a `gtex:` path or an
+  `expression_symbol_fallback` flag.
+- **Caveat worth remembering**: in the TOPMed data this feature correlated modestly
+  with sequencing read depth, which was a standing concern for cohorts with a
+  different depth profile. Its removal retires that concern.
+
+#### `phastcons_new3utr_first200_median` — replaced by phyloP in v0.3.0
+
+Same window, different track. See §1.7. phastCons is no longer an input file.
+
+#### `cdsseq_AUcontentlast200` — removed before the first resubmission
+
+Removed during feature cleaning (notebook 02) as redundant with
+`cdsseq_AUcontentlast100` (r = 0.94), so it is not in TrunCat's final feature set
+either. Note singular `cdsseq` here vs plural `cdsseqs` in §1.4 and §1.6. The
+window was the last 200 nt of the annotated CDS immediately before the native stop
+codon (not a variant-truncated window), which notebook 02's zero-fill behaviour —
+zero-filling only when the CDS is shorter than the window — confirms.
+
+#### `phylop_ptc_to_ejc_median` — removed before the first resubmission
+
+Retained in `RETIRED` in the feature-contract test. `ptc_to_ejc_interval` remains
+in `transcript.py` and is covered by the toy tests, since the region builder is
+still exercised.
 
 ---
 
@@ -290,20 +375,19 @@ handles BED).
 ### Directory layout
 
 ```
-minicat_pipeline/
+pipeline/
 ├── config/
 │   └── config.yaml              # paths, conventions, flags
 ├── inputs/                      # user-supplied
 │   ├── variants.tsv
 │   ├── annotation.gtf.gz
 │   ├── genome.fa(.fai)
-│   ├── phastcons.bw
-│   ├── half_life_pc1.xlsx
-│   └── gtex_gene_median_tpm.gct.gz
+│   ├── phylop.bw
+│   └── half_life_pc1.xlsx
 ├── minicat/                     # package
 │   ├── __init__.py
 │   ├── config.py                # yaml loader
-│   ├── gtf_index.py             # build exon/CDS index by transcript
+│   ├── gtf_index.py             # build exon/CDS index by transcript; per-gene isoform counts
 │   ├── transcript.py            # position mapping, exon ranking
 │   ├── sequence.py              # CDS reconstruction, AU/UC content
 │   ├── conservation.py          # BigWig / BED median extraction
@@ -316,20 +400,22 @@ minicat_pipeline/
 │   ├── qc_report.tsv            # per-variant QC
 │   └── run.log
 └── tests/
+    ├── test_feature_contract.py # feature list/order contract + annotator unit tests
     └── test_toy_transcripts.py  # §5 validation
 ```
+
+`expression.py` was deleted in v0.3.0.
 
 ### Module responsibilities
 
 | Module           | Responsibility                                                                 |
 | ---------------- | ------------------------------------------------------------------------------ |
 | `config.py`      | Load YAML, validate paths exist, return immutable config dataclass.            |
-| `gtf_index.py`   | Parse GTF once → `{transcript_id: TranscriptRecord}` with exons, CDS, gene_id. Normalises version suffixes.  |
-| `transcript.py`  | `genomic_to_transcript_pos`, `locate_exon`, `rank_exons_5to3`, `coding_exons`. |
+| `gtf_index.py`   | Parse GTF → `{transcript_id: TranscriptRecord}` with exons, CDS, gene_id. Normalises version suffixes. Separately, `build_gene_isoform_counts()` makes a second, unfiltered pass to count transcripts per gene. |
+| `transcript.py`  | `genomic_to_transcript_pos`, `locate_exon`, `rank_exons_5to3`, `coding_exons`, `coding_exon_rank`, `last_ejc_category`, `relative_ptc_location`, `amount_exons_after`. |
 | `sequence.py`    | Build spliced transcript string (strand-aware RC), extract CDS, compute AU and UC content. |
-| `conservation.py`| Query phastCons BigWig/BED over the `new3utr_first200` region, return median + QC length. |
+| `conservation.py`| Query the phyloP BigWig/BED over the `new3utr_first200` region, return median + QC length. |
 | `halflife.py`    | Load Excel; map `txnames → ENSG → half_life_PC1`.                              |
-| `expression.py`  | Load GTEx median-TPM table; map ENSG → `MedianExpression_log2` (median across tissues, log2(x+1)). |
 | `features.py`    | Orchestrator: for each variant row, produce the 8-feature dict + QC fields.   |
 | `qc.py`          | Assembles missing-flag columns, boundary-ambiguous markers, length QC.         |
 | `cli.py`         | Argparse entry point; parallelises per-variant annotation; writes outputs.     |
@@ -342,10 +428,10 @@ minicat_pipeline/
   `variant_id, txnames, transcript_id_used, gene_id, strand, exon_count,
   coding_exon_count, ptc_transcript_pos, transcript_length, cds_length,
   downstream_new3utr_len, boundary_ambiguous, tx_not_in_gtf, version_mismatch,
-  new3utr_empty, half_life_missing, expression_missing,
+  new3utr_empty, half_life_missing, isoform_count_missing,
   any_conservation_missing`.
 - Final summary at exit: count of successfully annotated variants, missing
-  transcripts, missing half-life / expression keys, empty regions.
+  transcripts, missing half-life keys, unmapped isoform counts, empty regions.
 
 ---
 
@@ -354,7 +440,8 @@ minicat_pipeline/
 | Region | Transcript-oriented definition | Genomic realisation |
 |---|---|---|
 | new3utr_first200 | First 200 tx-bases strictly after the PTC position | Clip PTC-containing exon at (ptc±1, boundary); concat downstream exon blocks in transcript order; take_first_N=200. |
-| Full CDS (for content) | start codon → base before stop codon | Concatenate CDS GTF intervals in transcript order; RC if − strand. |
+| Full CDS (for content) | start codon → native stop codon inclusive | Concatenate CDS + stop_codon GTF intervals in transcript order; RC if − strand. |
+| CDS (for relativePTClocation denominator) | start codon → native stop codon inclusive | `sum(CDS lengths) + sum(stop_codon lengths)`. |
 
 BigWig mechanics: all regions are converted to BED half-open `[start0, end0)`
 segments only at the query boundary. Medians are computed over the
@@ -365,8 +452,8 @@ intrinsically per-base).
 BED fallback: if the conservation file is a bedGraph-like BED with a `value`
 column, we build per-chromosome `pyranges` and do an interval intersection,
 expanding to per-base values using the entry's score. Median over valid bases.
-(For phastCons, BigWig is strongly preferred — bedGraph is order-of-
-magnitude slower for per-base median.)
+(BigWig is strongly preferred — bedGraph is an order of magnitude slower for
+per-base median.)
 
 ---
 
@@ -378,10 +465,23 @@ Each module is in `minicat/*.py`. See code for docstrings and examples.
 
 ## 5. Validation plan
 
+### Against the training table
+
+The decisive check is `scripts/validate_against_training.py` against
+`Model/TrunCat/data/TOPMed_merged.csv`. Current status on Freeze 10:
+**6,326 / 6,327 variants match exactly on all 8 features**, with the single
+disagreement explained in §1.8 (HOMEZ gene-ID drift in the training table, where
+minicat is correct).
+
+Run it over the full table, not a sample — the `last.EJC` off-by-one in §1.1
+affected 45 variants and a 300-variant sample missed it entirely.
+
+### Toy transcripts
+
 Three toy transcripts are constructed programmatically in
 `tests/test_toy_transcripts.py`:
 
-### Toy 1 — `+` strand, 3 exons
+#### Toy 1 — `+` strand, 3 exons
 
 ```
       exon1: 100-199   exon2: 300-399   exon3: 500-699 (last)
@@ -391,36 +491,50 @@ Three toy transcripts are constructed programmatically in
 ```
 
 Variant A: `position = 350` (in exon 2).
-- `last.EJC` = `upstream` (exon 2 is not last, and is not penultimate in a
-  3-exon transcript — wait, it *is* the penultimate; distance from PTC to
-  `end` = 399 − 350 = 49 → **`penultimate.last50bp`**). Good boundary test.
-- `mut.exon` = 2.
-- `AmountExonsAfter` = 1 (exon 3 is coding: 500-599 overlaps CDS).
-- `relativePTClocation` = (100 + (350−300+1)) / (100+100+200) = 151/400 = 0.3775.
+- `last.EJC` = **`penultimate.last50bp`**. Exon 2 is the penultimate coding exon;
+  distance from PTC to the coding 3′ end = 399 − 350 = **49**, which satisfies
+  `≤ 49`; the penultimate coding exon's CDS length is 100 bp, satisfying `≥ 50`.
+  This now sits exactly on the corrected boundary, which makes it the regression
+  test for §1.1 — a variant one base earlier (`position = 349`, distance 50) must
+  come back `upstream`.
+- `mut.exon` = 2 (coding rank; exon 1 is coding from 150).
+- `AmountExonsAfter` = `coding_exon_count - mut.exon` = 3 − 2 = 1.
+- `relativePTClocation` = `coding.pos / (cds_length + stop)`.
+  `coding.pos` = 50 (exon 1 CDS) + (350 − 300 + 1) = 101.
+  Denominator = (50 + 100 + 100) + 3 = 253.
+  **101 / 253 = 0.3992.**
+  *(An earlier version of this document gave 151/400 = 0.3775, using the spliced
+  transcript length. That was the §1.3 error.)*
 
 Variant B: `position = 340`.
-- Distance to exon2 end = 59 → `upstream`.
+- Distance to exon 2 coding 3′ end = 59 → `upstream`.
 
 Variant C: `position = 550` (in exon 3).
 - `last.EJC` = `last.exon`; `mut.exon` = 3; `AmountExonsAfter` = 0.
 
-### Toy 2 — `−` strand, 3 exons, same coordinates
+#### Toy 2 — `−` strand, 3 exons, same coordinates
 
 Exon order flips: genomic-small-start exon is the *last* exon. Validates that
 rank assignment produces `last.exon` for a PTC at `position=150` (in the
 genomically-leftmost exon, which is the *last* exon on − strand).
 
-### Toy 3 — Single-exon transcript
+#### Toy 3 — Single-exon transcript
 
 Always `last.exon`, `AmountExonsAfter = 0`, `mut.exon = 1`.
 
-### Conservation region validation
+#### Isoform counting
+
+`test_feature_contract.py` builds a toy GTF with a gene carrying 7 transcripts of
+mixed biotype and asserts `isoform_count == 7` — i.e. biotype is not filtered —
+and that an unmapped gene is filled with `1` rather than `NaN`.
+
+#### Conservation region validation
 
 Mock BigWig: build a small in-memory array over a known region, write with
 `pyBigWig.open(..., "w")`, validate that our median matches a manually
 computed median.
 
-### Strand correctness
+#### Strand correctness
 
 For each toy transcript, compare our reconstructed CDS string against a
 hand-computed one (write out exon sequences manually).
@@ -432,13 +546,13 @@ hand-computed one (write out exon sequences manually).
 | Failure mode                                           | Detection                                       | Behaviour                                                                                    |
 | ------------------------------------------------------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `txnames` not in GTF (even after version strip)        | `tx_not_in_gtf=True`                            | Skip variant; emit NaN row with flag; log warning.                                           |
-| `txnames` version differs from GTF                     | Normalise both sides by stripping `.N`          | Report `version_mismatch=True` (informational only).                                         |
+| `txnames` version differs from the GTF's record        | Compare input against `transcript_id_raw`        | Report `version_mismatch=True` (informational only). **Fixed in v0.3.0**: this previously compared the input against its own stripped form, so it was True for every versioned input — an always-true flag. Against GENCODE v26 it now reports 0, because the upstream pipeline already drops transcripts absent from v26. |
 | Input `position` not inside any exon of `txnames`      | Exon-containing lookup returns empty            | Skip variant; emit NaN row; log. This is a data quality issue — PTC should be exonic.        |
 | PTC at exon boundary                                   | `position == exon_start` or `position == exon_end` | `boundary_ambiguous=True`; still assigned by inclusive rule.                              |
 | new3utr region empty (shouldn't happen if not last exon — but sanity check) | `take_first_N` returns empty list     | Set `new3utr_empty=True`; features → NaN.                                                    |
 | All BigWig values NaN in region                        | `valid_bp == 0`                                 | Feature → NaN; `any_conservation_missing=True`.                                              |
-| Excel missing ENSG                                     | Merge miss                                      | `half_life_missing=True`; feature → NaN.                                                     |
-| Gene absent from the GTEx table (ID and symbol)        | Lookup miss                                     | `expression_missing=True`; feature → NaN; `predict.py` imputes the training median.          |
+| Excel missing ENSG                                     | Merge miss                                      | `half_life_missing=True`; feature → NaN; `predict.py` imputes the training median (0.7728).  |
+| Gene absent from the GTF's isoform counts              | Lookup miss                                     | `isoform_count_missing=True`; feature filled with `1`, matching `Features/13`. **Not** median-imputed. |
 | Chromosome naming mismatch (`chr1` vs `1`) between GTF and BigWig | Harmonisation step at BigWig open | Auto-detect by probing `bw.chroms()` and prefixing / stripping `chr`.                        |
 
 ### Final output schema
@@ -451,26 +565,27 @@ One row per input variant, column order:
 4. `gene` *(str)* — as provided
 5. `gene_id` *(str)* — ENSG from GTF (version-stripped)
 6. `strand` *(str)* — `+` or `−`
-7. **Features (8):**
+7. **Features (8), in model order:**
    - `last.EJC` *(str / category)*
-   - `relativePTClocation` *(float64)*
    - `half_life_PC1` *(float64 or NaN)*
+   - `relativePTClocation` *(float64)*
    - `cdsseqs_AU_content` *(float64)*
-   - `mut.exon` *(int)*
+   - `AmountExonsAfter` *(int)*
    - `cdsseqs_UC_content` *(float64)*
-   - `phastcons_new3utr_first200_median` *(float64 or NaN)*
-   - `MedianExpression_log2` *(float64 or NaN)*
+   - `phylop_new3utr_first200_median` *(float64 or NaN)*
+   - `isoform_count` *(int)*
 
-   (This is the model's feature order, `trunkitten_features.json["features_in_order"]`.)
+   (This is `trunkitten_features.json["features_in_order"]`. CatBoost is
+   order-sensitive; `predict.py` reindexes to this list before scoring.)
 8. **QC** *(all written to `qc_report.tsv`)*: `exon_count`, `coding_exon_count`,
    `ptc_transcript_pos`, `transcript_length`, `cds_length`, `downstream_new3utr_len`,
    `boundary_ambiguous`, `tx_not_in_gtf`, `version_mismatch`,
-   `new3utr_empty`, `half_life_missing`, `expression_missing`, `any_conservation_missing`.
-   
+   `new3utr_empty`, `half_life_missing`, `isoform_count_missing`, `any_conservation_missing`.
+
 Example row (tab-separated, abbreviated; illustrative values):
 ```
-variant_id           txnames             transcript_id_used   gene   gene_id           strand  last.EJC   relativePTClocation   half_life_PC1   cdsseqs_AU_content   mut.exon   cdsseqs_UC_content   phastcons_new3utr_first200_median   MedianExpression_log2
-chr8_41977233_C_A    ENST00000265713     ENST00000265713.8    KAT6A  ENSG00000083168   -       upstream   0.3421                1.0523          0.511                5          0.498                0.982                               4.113
+variant_id           txnames             transcript_id_used   gene   gene_id           strand  last.EJC   half_life_PC1   relativePTClocation   cdsseqs_AU_content   AmountExonsAfter   cdsseqs_UC_content   phylop_new3utr_first200_median   isoform_count
+chr8_41977233_C_A    ENST00000265713     ENST00000265713.8    KAT6A  ENSG00000083168   -       upstream   1.0523          0.3421                0.511                12                 0.498                0.431                            9
 ```
 
 ---

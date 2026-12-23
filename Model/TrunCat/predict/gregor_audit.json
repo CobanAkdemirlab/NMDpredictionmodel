@@ -1,7 +1,7 @@
 {
-  "model_features_expected": 619,
-  "model_cat_features": 21,
-  "present": 619,
+  "model_features_expected": 642,
+  "model_cat_features": 19,
+  "present": 642,
   "missing": [],
   "extra": [
     "variantID",
@@ -20,6 +20,7 @@
     "nearest_junction",
     "has_ejc_overlap",
     "aug_distance_nt",
+    "has_plus2_aug",
     "phylop_utr5_whole_median"
   ],
   "dtype_coerced": [],
@@ -122,12 +123,12 @@
     [
       "MedianExpression_log2",
       23,
-      3.83112733120502
+      3.7186849289280204
     ],
     [
       "half_life_PC1",
       256,
-      1.130304981974255
+      0.772836737089425
     ],
     [
       "readthrough_score_hek293t",
@@ -147,10 +148,6 @@
     [
       "threeUTR.PTBP1",
       1989
-    ],
-    [
-      "fiveUTR.introns",
-      1670
     ],
     [
       "PTC.minus2.aa",

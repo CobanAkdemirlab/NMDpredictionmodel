@@ -15,10 +15,10 @@ Usage:
         --out          outputs/validation_report.tsv
 
 A random sample (rather than the first rows) covers both strands, last-exon and
-upstream PTCs, and genes absent from the half-life / GTEx tables.
+upstream PTCs, and genes absent from the half-life.
 
-Requires the same inputs as a normal TrunKitten run (GTF, FASTA, phastCons
-BigWig, half-life table, GTEx median-TPM table). The underlying implementation
+Requires the same inputs as a normal TrunKitten run (GTF, FASTA, phylop
+BigWig, half-life table). The underlying implementation
 package is `minicat`.
 """
 from __future__ import annotations
@@ -31,12 +31,16 @@ import numpy as np
 import pandas as pd
 from pyfaidx import Fasta
 
+# Make the package importable when run as a script. There's no setup.py, and
+# pytest only works because conftest.py puts pipeline/ on the path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from minicat import REQUIRED_FEATURES
 from minicat.config import PipelineConfig
 from minicat.gtf_index import build_transcript_index, strip_version
 from minicat.conservation import ConservationSource
 from minicat.halflife import HalfLifeTable
-from minicat.expression import GTExExpressionTable
+from minicat.gtf_index import build_gene_isoform_counts
 from minicat.features import FeatureAnnotator
 
 
@@ -45,13 +49,13 @@ from minicat.features import FeatureAnnotator
 # being a comma-separated list in the merged file.
 MINICAT_TO_TRAINING = {
     "last.EJC": "last.EJC",
-    "relativePTClocation": "relativePTClocation",
     "half_life_PC1": "half_life_PC1",
+    "relativePTClocation": "relativePTClocation",
     "cdsseqs_AU_content": "cdsseqs_AU_content",
-    "mut.exon": "mut.exon",
+    "AmountExonsAfter": "AmountExonsAfter",
     "cdsseqs_UC_content": "cdsseqs_UC_content",
-    "phastcons_new3utr_first200_median": "phastcons_new3utr_first200_median",
-    "MedianExpression_log2": "MedianExpression_log2",
+    "phylop_new3utr_first200_median": "phylop_new3utr_first200_median",
+    "isoform_count": "isoform_count",
 }
 
 # The mapping must cover exactly TrunKitten's features
@@ -59,7 +63,7 @@ assert list(MINICAT_TO_TRAINING) == list(REQUIRED_FEATURES), \
     "validation mapping is out of sync with minicat.REQUIRED_FEATURES"
 
 CATEGORICAL = {"last.EJC"}
-INTEGER     = {"mut.exon"}
+INTEGER     = {"AmountExonsAfter", "isoform_count"}
 
 
 def _setup_logging():
@@ -174,14 +178,24 @@ def main(argv=None) -> int:
         )
         vid_col = "variant_id"
 
+    # Detect the gene-symbol column. The merged training table uses hgnc_symbol;
+    # minicat's schema calls it 'gene' (used for the half-life symbol fallback).
+    gene_col = next((c for c in ("gene", "hgnc_symbol", "GENE_ID")
+                     if c in truth_df.columns), None)
+    if gene_col is None:
+        raise KeyError("Merged CSV has no gene-symbol column "
+                       "(tried: gene, hgnc_symbol, GENE_ID)")
+    log.info(f"Using '{gene_col}' as the gene-symbol column")
+
     # 2. Build a variants-only DataFrame in our pipeline's schema
-    needed = ["contig", "position", "refAllele", "altAllele", "gene", "txnames"]
+    needed = ["contig", "position", "refAllele", "altAllele", gene_col, "txnames"]
     missing = [c for c in needed if c not in truth_df.columns]
     if missing:
         raise KeyError(f"Merged CSV missing columns: {missing}")
 
     variants_df = truth_df[[vid_col] + needed].copy()
-    variants_df = variants_df.rename(columns={vid_col: "variant_id"})
+    variants_df = variants_df.rename(columns={vid_col: "variant_id", gene_col: "gene"})
+    
     # Pick the first txname (training policy is to annotate with a single tx)
     variants_df["txnames"] = variants_df["txnames"].map(_pick_first_txname)
     log.info(f"Prepared {len(variants_df)} variants for annotation")
@@ -194,18 +208,17 @@ def main(argv=None) -> int:
     tx_index = build_transcript_index(cfg.gtf, wanted_tx_ids_stripped=wanted)
 
     fasta     = Fasta(str(cfg.fasta), as_raw=False, sequence_always_upper=True)
-    phastcons = ConservationSource(cfg.phastcons, chr_style=cfg.chr_style)
+    phylop    = ConservationSource(cfg.phylop, chr_style=cfg.chr_style)
     hl        = HalfLifeTable(cfg.halflife, sheet=cfg.halflife_sheet,
                               ensg_col=cfg.halflife_ensg_col,
                               value_col=cfg.halflife_value_col,
                               symbol_col=cfg.halflife_symbol_col or None,
                               strip_versions=cfg.strip_versions)
-    expr      = GTExExpressionTable(cfg.gtex, strip_versions=cfg.strip_versions,
-                                    symbol_fallback=cfg.expression_symbol_fallback)
+    isoform_counts = build_gene_isoform_counts(cfg.gtf)
 
     annot = FeatureAnnotator(
         tx_index=tx_index, fasta=fasta,
-        phastcons=phastcons, halflife=hl, expression=expr,
+        phylop=phylop, halflife=hl, isoform_counts=isoform_counts,
         strip_versions=cfg.strip_versions,
         new3utr_window=cfg.new3utr_window,
     )
@@ -213,8 +226,6 @@ def main(argv=None) -> int:
     our_rows = [annot.annotate(r).to_feature_row()
                 for r in variants_df.to_dict(orient="records")]
     our_df = pd.DataFrame(our_rows)
-
-    phastcons.close()
 
     # 4. Row-by-row comparison (aligned by positional index)
     rows = []

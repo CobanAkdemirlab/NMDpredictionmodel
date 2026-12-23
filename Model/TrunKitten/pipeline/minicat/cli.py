@@ -22,10 +22,9 @@ import pandas as pd
 from pyfaidx import Fasta
 
 from .config import PipelineConfig
-from .gtf_index import build_transcript_index, strip_version
+from .gtf_index import build_transcript_index, build_gene_isoform_counts, strip_version
 from .conservation import ConservationSource
 from .halflife import HalfLifeTable
-from .expression import GTExExpressionTable
 from .features import FeatureAnnotator
 
 
@@ -69,8 +68,10 @@ def run(cfg: PipelineConfig) -> None:
     fasta = Fasta(str(cfg.fasta), as_raw=False, sequence_always_upper=True)
     log.info(f"Opened FASTA: {cfg.fasta}  ({len(fasta.keys())} seqs)")
 
-    # 4. Conservation source (phastCons only; phyloP is no longer used)
-    phastcons = ConservationSource(cfg.phastcons, chr_style=cfg.chr_style)
+    # 4. Conservation source (phyloP — the 3'UTR window switched from phastCons
+    #    in v0.3.0; the two measures are interchangeable on this window per the
+    #    redundancy analysis, but the model was trained on phyloP)
+    phylop = ConservationSource(cfg.phylop, chr_style=cfg.chr_style)
 
     # 5. Half-life table
     hl = HalfLifeTable(
@@ -82,23 +83,22 @@ def run(cfg: PipelineConfig) -> None:
         strip_versions=cfg.strip_versions,
     )
 
-    # 6. GTEx expression table (MedianExpression_log2)
-    expr = GTExExpressionTable(
-        cfg.gtex,
-        strip_versions=cfg.strip_versions,
-        symbol_fallback=cfg.expression_symbol_fallback,
-    )
+    # 6. Per-gene isoform counts.
+    #    Separate full pass over the GTF on purpose: tx_index above is filtered
+    #    by `wanted`, so counting genes from it would undercount to ~1 silently.
+    isoform_counts = build_gene_isoform_counts(cfg.gtf)
 
     # 7. Annotator
     annot = FeatureAnnotator(
         tx_index=tx_index,
         fasta=fasta,
-        phastcons=phastcons,
+        phylop=phylop,
         halflife=hl,
-        expression=expr,
+        isoform_counts=isoform_counts,
         strip_versions=cfg.strip_versions,
         new3utr_window=cfg.new3utr_window,
     )
+
 
     # 8. Iterate (single-threaded; BigWig handles are not process-safe, and
     #    per-variant work is I/O-dominated — for large cohorts, use a thread
@@ -126,10 +126,10 @@ def run(cfg: PipelineConfig) -> None:
     log.info(f"  boundary_ambiguous:       {qc_df['boundary_ambiguous'].sum():,}")
     log.info(f"  new3utr_empty:            {qc_df['new3utr_empty'].sum():,}")
     log.info(f"  half_life_missing:        {qc_df['half_life_missing'].sum():,}")
-    log.info(f"  expression_missing:       {qc_df['expression_missing'].sum():,}")
+    log.info(f"  isoform_count_missing:       {qc_df['isoform_count_missing'].sum():,}")
     log.info(f"  any_conservation_missing: {qc_df['any_conservation_missing'].sum():,}")
 
-    phastcons.close()
+    phylop.close()
 
 
 def main(argv=None) -> int:

@@ -1,5 +1,5 @@
 hub truncat_predictions_hub
 shortLabel TrunCat NMD predictions
-longLabel TrunCat NMD-escape predictions (gnomAD, ClinVar, GREGoR)
+longLabel TrunCat NMD-escape predictions (gnomAD, ClinVar, GREGoR, TOPMed_OOF)
 genomesFile genomes.txt
 email jacob.schmidt@uth.tmc.edu
