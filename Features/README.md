@@ -98,7 +98,7 @@ Some large or licensed references may not be distributed with the repository. Th
 
 ## Feature matrix and prediction
 
-`99_build_feature_matrix.R` is intended to integrate feature families into a common variant-level table. The TrunCat classifier uses **619 selected model features** from the TOPMed model-development analysis (**5,749 variants**).
+`99_build_feature_matrix.R` is intended to integrate feature families into a common variant-level table. The TrunCat classifier uses **642 selected model features** from the TOPMed model-development analysis (**6,042 variants**).
 
 For external prediction, align input columns to the **trained model's feature names and types** using the prediction utilities in [`../Model/TrunCat/predict/`](../Model/TrunCat/predict/). Missing-value handling should follow the trained preprocessing workflow rather than ad hoc substitutions. ClinVar `CLNSIG` and `clinsig_group` are retained as metadata and must not be used as model predictors.
 

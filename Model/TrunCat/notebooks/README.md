@@ -112,7 +112,8 @@ results/
 - 5-fold gene-grouped stratified CV (`StratifiedGroupKFold`, seed 42; all variants of a gene stay in one fold), fixed 250 iterations, no early stopping, with out-of-fold predictions for unbiased metrics
 - Native CatBoost importances averaged across all folds
 - SHAP values computed per-fold (500-sample subsets) then aggregated
-- Youden-optimal threshold derived from OOF predictions (0.4747)
+- Youden-optimal threshold derived from OOF predictions (recorded as
+  `youden_threshold` in [`../model/truncat_features.json`](../model/truncat_features.json))
 - Final model trained on the complete dataset with the same fixed iterations for deployment
 
 **Reproducibility:** scikit-learn 1.3–1.7 reproduces the committed folds;

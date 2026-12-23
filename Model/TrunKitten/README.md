@@ -1,7 +1,7 @@
 # TrunKitten
 
 A reduced version of [TrunCat](../TrunCat/) that uses only 8 features. Designed for
-prediction on external cohorts where reproducing the full 619-feature annotation
+prediction on external cohorts where reproducing the full 642-feature annotation
 pipeline is impractical.
 
 ## Layout
@@ -60,8 +60,8 @@ TrunKitten is trained on the same TOPMed variant set as TrunCat
 a fixed number of trees (no early stopping). It uses its own tuned CatBoost
 hyperparameters (`config/config.yaml`).
 
-With 8 of TrunCat's 619 features, TrunKitten reaches an out-of-fold ROC-AUC of 0.7754,
-against 0.7773 for the full model (99.8% retained; paired gene-clustered bootstrap
+With 8 of TrunCat's 642 features, TrunKitten reaches an out-of-fold ROC-AUC of 0.7716,
+against 0.7766 for the full model (99.4% retained; paired gene-clustered bootstrap
 difference −0.0019, 95% CI −0.0072 to +0.0033). This makes TrunKitten suitable for
 scoring external cohorts where reproducing the full annotation pipeline is
 impractical.

@@ -3,8 +3,8 @@
 **TRUN**cation-aware **C**lassifier using **A**nnotated **T**ranscripts.
 
 TrunCat is the full NMD-escape prediction pipeline: a CatBoost classifier
-trained on 5,749 premature termination codon (PTC) variants from TOPMed
-(3,214 genes; 45.5% NMD-escape), using 619 transcript-level, genomic, and
+trained on 6,042 premature termination codon (PTC) variants from TOPMed
+(3,261 genes; 58.6% NMD-escape), using 642 transcript-level, genomic, and
 sequence-based features to predict whether stop-gain variants escape
 nonsense-mediated decay (NMD).
 

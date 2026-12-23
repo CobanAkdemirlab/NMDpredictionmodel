@@ -56,18 +56,23 @@ lists the current options. A typical call on a cohort table that already has
 all annotations:
 
 ```bash
+# read the threshold from the model metadata rather than hard-coding it
+THRESHOLD=$(python -c "import json; print(json.load(open('../model/truncat_features.json'))['youden_threshold'])")
+
 python predict.py \
     --input  path/to/cohort_table.csv \
     --output path/to/predict/cohort_predictions.csv \
     --label  cohort_name \
-    --threshold 0.4747 \
+    --threshold "$THRESHOLD" \
     --audit-json path/to/predict/cohort_audit.json
 ```
 
 `--threshold` is required unless a `viz_summary.json` is available at the
 `--viz-summary` path (default `results/figures/viz_summary.json`, relative to
-the working directory; the repository does not ship this file). 0.4747 is the
-Youden-optimal threshold from the TrunCat out-of-fold predictions.
+the working directory; the repository does not ship this file). The
+Youden-optimal threshold from the TrunCat out-of-fold predictions is recorded as
+`youden_threshold` in [`../model/truncat_features.json`](../model/truncat_features.json)
+and changes on every retrain, so read it from there.
 
 ## Cohort input notes
 
@@ -90,7 +95,7 @@ Each prediction CSV contains:
 | `escape_probability` | Model-predicted probability of NMD escape |
 | `predicted_class` | 0 = NMD-sensitive, 1 = escape (at threshold) |
 | `predicted_label` | `'NMD'` or `'escape'` |
-| `threshold_used` | Youden threshold used for the call (0.4747 for the current model; set with `--threshold`) |
+| `threshold_used` | Youden threshold used for the call (set with `--threshold`; current value in `../model/truncat_features.json`) |
 | `GENE_ID`, `hgnc_symbol`, `CHROM`, `POS`, `REF_ALLELE`, `ALT_ALLELE` | Identifier columns carried through from the input (the cohort files pass these via `--extra-id-cols`) |
 
 Predicted probabilities are on the TOPMed out-of-fold scale; see

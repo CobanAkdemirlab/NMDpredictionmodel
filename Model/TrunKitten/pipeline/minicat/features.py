@@ -164,7 +164,7 @@ class FeatureAnnotator:
 
         # --- Categorical + positional features ---
         # NOTE on training conventions (verified against TOPMed_merged_v4.csv):
-        #   - last.EJC          → all transcript exons (matches 100%)
+        #   - last.EJC          → coding exons only (matches 100%)
         #   - mut.exon          → coding-exon rank (falls back to transcript rank
         #                         if PTC exon is non-coding — shouldn't happen for stop-gains)
         #   - relativePTClocation → PTC_CDS_pos / CDS_length (CDS-internal; NOT tx-spliced)

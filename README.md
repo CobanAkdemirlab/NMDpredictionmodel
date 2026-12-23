@@ -58,10 +58,14 @@ For the required inputs, individual scripts, reference files, and processing det
 
 ## TrunCat prediction
 
-The trained TrunCat classifier outputs a **predicted probability of NMD escape** (class 1). The documented decision threshold is **0.4747**:
+The trained TrunCat classifier outputs a **predicted probability of NMD escape** (class 1). The decision threshold is the Youden-optimal cut from the out-of-fold
+predictions, recorded as `youden_threshold` in
+[`Model/TrunCat/model/truncat_features.json`](Model/TrunCat/model/truncat_features.json)
+and written into the `threshold_used` column of every prediction CSV. Read it
+from there rather than hard-coding it — it is re-derived on every retrain.
 
-- **NMD:** escape probability below 0.4747.
-- **NMD escape:** escape probability at or above 0.4747.
+- **NMD:** escape probability below the threshold.
+- **NMD escape:** escape probability at or above the threshold.
 
 The trained model and prediction utilities are under [`Model/TrunCat/`](Model/TrunCat/). ClinVar pathogenicity labels are separate clinical annotations, **not** experimentally observed NMD outcomes or model predictors.
 
@@ -77,4 +81,4 @@ Additional R/Bioconductor and Python dependencies, reference resources, and scri
 
 ## Outputs
 
-Depending on the workflow, outputs include standardized PTC variants, transcript/PTC annotations, biological feature tables, integrated model inputs, NMD predictions, model evaluation summaries, and figures. The TOPMed model-development analysis used **5,749 variants and 619 selected features**.
+Depending on the workflow, outputs include standardized PTC variants, transcript/PTC annotations, biological feature tables, integrated model inputs, NMD predictions, model evaluation summaries, and figures. The TOPMed model-development analysis used **6,042 variants and 642 selected features**.
