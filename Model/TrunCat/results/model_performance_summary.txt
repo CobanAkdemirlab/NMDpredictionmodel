@@ -3,22 +3,22 @@ NMD ESCAPEE MODEL - PERFORMANCE SUMMARY
 ================================================================================
 
 Dataset Info:
-  Samples: 5749
-  Features: 619
-    - Categorical: 21
-    - Numeric: 598
-  Escapee Rate: 45.5%
+  Samples: 6042
+  Features: 642
+    - Categorical: 19
+    - Numeric: 623
+  Escapee Rate: 58.6%
 
 Cross-Validation Performance:
-  Out-of-Fold AUC: 0.7773
-  Mean Fold AUC: 0.7789 ± 0.0154
-  Fold AUCs: ['0.7726', '0.7723', '0.8095', '0.7724', '0.7676']
-  Best Fold: 3 (AUC=0.8095)
+  Out-of-Fold AUC: 0.7766
+  Mean Fold AUC: 0.7772 ± 0.0212
+  Fold AUCs: ['0.7633', '0.8028', '0.8024', '0.7652', '0.7524']
+  Best Fold: 2 (AUC=0.8028)
 
 Models Saved:
   - Final model: truncat.cbm
   - All CV folds: cv_folds/fold_[1-5]_auc_*.cbm/.pkl
-  - Best CV fold: Fold 3 (AUC=0.8095)
+  - Best CV fold: Fold 2 (AUC=0.8028)
 
 Hyperparameters (from config):
   iterations: 250

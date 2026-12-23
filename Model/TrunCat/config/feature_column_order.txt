@@ -22,7 +22,6 @@ lowBaseQDepth
 rawDepth
 otherBases
 improperPairs
-sample
 CHROM
 POS
 REF_ALLELE
@@ -102,9 +101,6 @@ last.exon
 ALLELE.RAT
 NMD.ESCAPEE
 Var1
-Freq_old
-REF_len
-ALT_len
 hgnc_symbol
 relativePTClocation
 PTCBearingExon
@@ -118,11 +114,9 @@ MedianExpression
 MedianExpression_log2
 Whole.Blood
 half_life_PC1
-REVEL_score
 CADD_raw
 CADD_phred
 gnomAD_exome_ALL
-gene_id_gencode
 Freq.cat
 PTC.minus1.aa
 PTC.minus2.aa
@@ -132,14 +126,6 @@ EJC.downstream
 last.EJC
 downstream
 EJC.downstream.cut
-length.mutated.exon.binning
-PTC.2.EJC.binning
-PTC.2.end.binning
-PTC.2.start.binning
-minus1_is_G
-minus2_is_G
-plus1_is_G
-plus2_is_G
 Freq
 log2_3utr
 threeUTR_length.cut
@@ -150,7 +136,6 @@ log2_CDS
 cds_length.cut
 log2_5utr
 fiveUTR_length.cut
-gene
 isoform_count
 CodonOptimalityFraction_CDS
 CodonOptimalityFraction_PTCpm100nt
@@ -1308,3 +1293,13 @@ pLI
 oe_lof_upper
 pLI.cat
 loeuf_cat
+TOR
+cohort
+CHR
+PTC.id
+Glycine
+Glycine.minus2
+Glycine.plus1
+Glycine.plus2
+n_carriers
+ALLELE.RAT_orig

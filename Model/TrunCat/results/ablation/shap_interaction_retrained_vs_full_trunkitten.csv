@@ -1,0 +1,29 @@
+feature_a,feature_b,pct_retrained_model,pct_full_truncat_model,correlation_section2,flag
+cdsseqs_UC_content,phylop_new3utr_first200_median,46.8,14.1,-0.032,INTERACTION EMERGED after removing other features
+relativePTClocation,AmountExonsAfter,26.1,2.9,-0.509,INTERACTION EMERGED after removing other features
+cdsseqs_AU_content,cdsseqs_UC_content,22.3,9.0,-0.402,INTERACTION EMERGED after removing other features
+AmountExonsAfter,cdsseqs_UC_content,20.9,7.2,0.014,INTERACTION EMERGED after removing other features
+half_life_PC1,isoform_count,18.2,7.5,0.202,INTERACTION EMERGED after removing other features
+half_life_PC1,cdsseqs_UC_content,16.9,8.1,0.159,
+cdsseqs_AU_content,isoform_count,14.8,3.6,-0.073,INTERACTION EMERGED after removing other features
+last.EJC,cdsseqs_AU_content,14.4,17.7,0.004,
+cdsseqs_AU_content,AmountExonsAfter,13.9,3.0,0.038,INTERACTION EMERGED after removing other features
+half_life_PC1,phylop_new3utr_first200_median,13.2,7.0,0.12,
+relativePTClocation,isoform_count,13.2,3.9,-0.034,
+half_life_PC1,cdsseqs_AU_content,12.9,7.2,-0.187,
+last.EJC,cdsseqs_UC_content,12.4,15.6,0.025,
+last.EJC,isoform_count,11.9,7.7,0.163,
+cdsseqs_UC_content,isoform_count,11.6,2.8,0.047,
+AmountExonsAfter,isoform_count,10.7,6.0,0.241,
+relativePTClocation,cdsseqs_AU_content,10.6,5.3,-0.014,
+half_life_PC1,relativePTClocation,10.4,5.8,-0.046,
+half_life_PC1,AmountExonsAfter,9.7,2.2,0.085,
+last.EJC,phylop_new3utr_first200_median,9.1,6.0,0.412,
+relativePTClocation,cdsseqs_UC_content,8.8,3.1,-0.029,
+AmountExonsAfter,phylop_new3utr_first200_median,8.3,2.2,0.225,
+last.EJC,relativePTClocation,8.1,8.5,0.529,
+phylop_new3utr_first200_median,isoform_count,7.8,2.0,0.086,
+relativePTClocation,phylop_new3utr_first200_median,7.6,2.5,-0.213,
+last.EJC,AmountExonsAfter,5.0,2.9,0.399,
+cdsseqs_AU_content,phylop_new3utr_first200_median,4.9,1.4,0.149,
+last.EJC,half_life_PC1,4.1,4.0,0.199,

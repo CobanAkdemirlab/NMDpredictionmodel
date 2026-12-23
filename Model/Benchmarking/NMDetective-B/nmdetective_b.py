@@ -75,7 +75,7 @@ CANDIDATES = {
         "distance_to_coding_start", "PTC_to_start",
     ],
     "exon_length": [
-        "current.exon.length", "exon.length", "exon_length",
+        "current.exon.length", "length.mutated.exon", "exon.length", "exon_length",
         "currentExonLength", "PTC_exon_length",
     ],
     "penult_last50": [
@@ -100,8 +100,8 @@ def _to_bool(s: pd.Series) -> pd.Series:
     if s.dtype == bool:
         return s
     str_s = s.astype(str).str.strip().str.lower()
-    truthy = {"true", "t", "1", "yes", "y"}
-    falsy  = {"false", "f", "0", "no", "n", ""}
+    truthy = {"true", "t", "1", "yes", "y", "lastexon", "penultimate.last50bp"}
+    falsy  = {"false", "f", "0", "no", "n", "", "notlastexon", "not penultimate.last50bp"}
     out = pd.Series(np.nan, index=s.index, dtype=object)
     out[str_s.isin(truthy)] = True
     out[str_s.isin(falsy)] = False
